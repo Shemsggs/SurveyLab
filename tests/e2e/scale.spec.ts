@@ -1,0 +1,31 @@
+import { expect, test } from '@playwright/test'
+
+test('renders and scrolls a 10,000-point coordinate table without mounting all rows', async ({ page }) => {
+  test.skip(process.env.SURVEYLAB_BROWSER_BENCHMARK !== '1', 'Opt-in browser benchmark')
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/projects')
+  await page.getByRole('button', { name: 'New project' }).click()
+  await page.getByRole('textbox', { name: 'Project name' }).fill('Synthetic scale check')
+  await page.getByRole('button', { name: 'Create project' }).click()
+  await page.getByRole('link', { name: 'Files', exact: true }).click()
+  const csv = Array.from({ length: 10_000 }, (_, index) =>
+    'P' + String(index + 1).padStart(5, '0') + ',' + (500000 + index / 100) + ',1500000,125.45,COR').join('\n')
+  await page.getByLabel('Point file').setInputFiles({ name: 'scale.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
+  const started = Date.now()
+  await page.getByRole('button', { name: 'Preview import' }).click()
+  await expect(page.getByText('10000 valid · 0 invalid · 10000 total records')).toBeVisible({ timeout: 30_000 })
+  const parsed = Date.now()
+  await page.getByRole('checkbox', { name: /source coordinates use this project/i }).check()
+  await page.getByRole('button', { name: 'Import all points' }).click()
+  await expect(page.getByText('10000 points imported.')).toBeVisible({ timeout: 45_000 })
+  const saved = Date.now()
+  await page.getByRole('link', { name: 'Points', exact: true }).click()
+  const table = page.getByRole('region', { name: 'Coordinate table' })
+  await expect(table.getByRole('table')).toHaveAttribute('aria-rowcount', '10001')
+  expect(await table.getByRole('row').count()).toBeLessThan(50)
+  await table.evaluate((element) => { element.scrollTop = element.scrollHeight })
+  await expect(table.getByRole('button', { name: 'P10000', exact: true })).toBeVisible()
+  process.stdout.write('10,000 browser points | preview ' + (parsed - started) + ' ms | commit ' +
+    (saved - parsed) + ' ms | table and scroll ' + (Date.now() - saved) + ' ms\n')
+})

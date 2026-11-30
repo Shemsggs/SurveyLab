@@ -1,0 +1,14 @@
+# File interoperability
+CSV/TXT/XLSX/JSON/GeoJSON/KML/KMZ/GPX import/export; DXF limited import and export; PDF/SVG/PNG export; SHP later; DWG excluded. Versioned .surveylab backup with manifest, checksums, schema version and validated restore. No direct device protocol until tested.
+Import wizard: select file, detect delimiter/header, map columns, declare CRS/units, validate, preview rows and geometry, confirm atomic import. Accept PENZD, PNEZD, PENZ, PNEZ, ENZ, NEZ and custom mappings. Preserve raw input; report row-specific errors and duplicates; do not guess axis order. Export configurable order, decimal places, delimiters, groups, CRS and layers. GeoJSON/KML geographic coordinates in required longitude/latitude order; DXF explicit drawing units and CRS sidecar. Draft PDF reports include project, CRS, point/leg tables, closure, correction, area, plot scale/north arrow, method/version/date and warnings.
+Synthetic CSV fixture: P001,1500000,500000,125.450,COR (PNEZD); P002,1500040,500000,125.520,COR; P003,1500040,500030,125.610,COR; P004,1500000,500030,125.480,COR. Local projected test grid, area 1200 m2, perimeter 140 m. Not actual survey data.
+
+## Implemented workflows
+
+Projects accept CSV, plain text, the first XLSX worksheet, JSON arrays of rows, and ASCII DXF POINT entities. Choose a mapping, inspect the preview, and confirm the data uses the project's local grid and unit. Any invalid row or conflicting point ID blocks the whole import. The original file and mapped coordinate text stay in browser storage.
+
+Projected project imports validate the working coordinates against the selected CRS. WGS 84 GeoJSON Point features can be imported into a WGS 84 UTM project with explicit confirmation. DXF import checks declared drawing units against the project unit. [Autodesk DXF header reference](https://help.autodesk.com/cloudhelp/2026/ENU/AutoCAD-DXF/files/GUID-A85E8E67-27CD-4C59-BE61-4DC9FADBE74A.htm)
+
+Project exports include CSV, tab-delimited text, Excel, JSON rows, point-only DXF with a grid sidecar in ZIP, draft SVG/PNG plans, and draft PDF reports. Delimited exports support column order, delimiter and decimal places. Tabular and GeoJSON point exports support group selection. WGS 84 UTM projects can export horizontal point positions as WGS 84 GeoJSON. PDF export supports up to 10,000 points. Geographic preview accepts GeoJSON, KML, KMZ, and GPX. Preview exports contain normalized vector geometry and names. GPX export is limited to waypoints and lines.
+
+A `.surveylab` ZIP backup uses manifest version 1 for local-grid projects and version 2 for projected projects. It includes project records, original submissions and import files, layers, plots, and traverse inputs. Each payload file has a SHA-256 checksum in the manifest. Restore validates the archive and references before creating a new project. The file limit is 16 MiB and the ZIP expansion limit is 64 MiB.
