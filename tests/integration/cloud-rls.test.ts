@@ -40,7 +40,10 @@ it('enforces membership, base revisions, immutable raw text and idempotent retri
   const first = (await upload(initial, 0, mutation)).rows[0]!.result
   expect(first).toMatchObject({ status: 'applied', point: { revision: 1, easting: 500000.0001 } })
   expect((await upload(initial, 0, mutation)).rows[0]?.result).toEqual(first)
-  expect((await upload({ ...initial, easting: '500003' }, 0)).rows[0]?.result.status).toBe('conflict')
+  await account(owner)
+  expect((await upload({ ...initial, easting: '500003' }, 0)).rows[0]?.result).toMatchObject({
+    status: 'conflict', point: { revision: 1, easting: 500000.0001 },
+  })
   expect((await upload({ ...initial, easting: '500003' }, 1)).rows[0]?.result.point.revision).toBe(2)
   expect((await pg.query<{ text: string }>("select original ->> 'easting' as text from public.point_observations order by revision")).rows)
     .toEqual([{ text: '500000.00010' }, { text: '500003' }])

@@ -36,9 +36,10 @@ export async function sharedPointChanges(client: SupabaseClient, projectId: stri
       .eq('project_id', projectId).gt('revision', cursor).lte('revision', revision).order('revision').limit(1000)
     if (error) throw new Error(error.message)
     const page = z.array(cloudPointSchema).parse(data)
+    const last = page.at(-1)
+    if (!last) break
     points.push(...page)
-    if (page.length < 1000) break
-    cursor = page.at(-1)!.revision
+    cursor = last.revision
   }
   return { revision, points }
 }

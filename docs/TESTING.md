@@ -19,10 +19,7 @@ The measurements are one local run per workload with synthetic projected coordin
 
 The [cloud authorization test](../tests/integration/cloud-rls.test.ts) runs the migration in a PostgreSQL engine with a test authentication schema. It checks owner, editor, viewer, outsider and anonymous authorization, raw data preservation, revision conflicts and replay. The [outbox test](../tests/integration/cloud-queue.test.ts) checks interrupted delivery and account isolation. Hosted Supabase authentication and multi-device delivery still need integration checks.
 
-## Next test cycle
+## Deferred verification follow-up
 
-- Create WGS 84 UTM and PRS92 projects, enter in-area and out-of-area points, and check both map modes. Try changing the CRS after saving and after removing working points while raw observations remain.
-- Round-trip version 1 and 2 backups. Check original GeoJSON source coordinates on restore, and verify rejection of cross-datum imports, conflicting point IDs and mismatched DXF drawing units.
-- Check explicit local-to-shared copy, revision refresh, interrupted requests, and revised/duplicate conflict resolution with two authenticated clients.
-- Exercise the [frontage and constrained volume fixtures](../tests/fixtures/advanced-constraints.ts), including unsupported edges and mismatched surface controls.
-- Verify the staged offline update with open tabs and review the production artifact before hosted deployment.
+- Exercise the account sign-in, explicit local point copy, revision refresh, and conflict resolution with two clients connected to a hosted Supabase project. Local PostgreSQL and outbox coverage is recorded in [Progress](PROGRESS.md).
+- Review the GitHub Actions production archive before hosted deployment and verify installation on physical devices.

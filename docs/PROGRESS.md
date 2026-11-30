@@ -1,15 +1,26 @@
 # Progress
+
+## Deferred verification
+
+- Verified WGS 84 UTM and native PRS92 project maps offline in Edge and Chrome. Added a two-tab regression test and fixed point entry so a grid change in another tab blocks the stale submission. Verified the CRS remains fixed after working points are removed while raw observations still exist.
+- Verified local and projected backup round trips, including the projected CRS, original longitude and latitude, and exact GeoJSON file contents. Verified rejection of out-of-area and cross-datum imports, conflicting point IDs, and mismatched DXF units.
+- Verified lot frontage, constrained terrain and matched-surface volumes against independent fixtures. Verified that unsupported constraints and mismatched surface controls are rejected.
+- Verified owner/editor revision conflicts in embedded PostgreSQL and tested interrupted delivery, explicit local copy, and duplicate resolution in the local outbox. Fixed cloud downloads so short server pages cannot skip point edits or deletions.
+- Staged a service worker update in Edge. It waited for both tabs to close, replaced the old shell cache, and reopened the saved project offline.
+
+Local lint, typecheck, build, and 70 automated tests passed. Playwright passed 11 tests each in Edge and Chrome against a production preview with the deployment content security policy. The opt-in benchmarks were skipped for this pass. Vite still warns about the two ExcelJS chunks. [GitHub Actions](https://github.com/Shemsggs/SurveyLab/actions/runs/46440786243) passed and published a production artifact for `c92b3f6`. Hosted Supabase with two live accounts and physical-device installation remain open.
+
 ## Phases 3–9
 
 | Phase | Verified work | Open work |
 |---|---|---|
 | 3 · Projects and plots | Local project creation, duplication and archive/restore, point editing and bulk grouping/removal, virtualized point table, Konva pan and zoom, draft geometry, snap, layers and durable undo/redo. Migration testing preserved Phase 1 appearance settings. | Broader device and accessibility acceptance remains part of Phase 9. |
 | 4 · Traverse and lots | Open, closed and connecting traverses, angular and coordinate misclosure, Bowditch and Transit adjustment, immutable observation text and separate adjusted results. Draft lot descriptions from validated polygons. | Professional and jurisdiction-specific review remains a release gate. |
-| 5 · GIS and CRS | Local overlay preview, opt-in basemap, WGS 84/UTM and same-datum PRS92 conversions. Eight independent PROJ 9.8.1 locations passed. | Georeferenced project storage, custom CRS definitions, validated cross-datum and vertical operations. |
+| 5 · GIS and CRS | Local overlay preview, opt-in basemap, projected project storage, WGS 84/UTM and same-datum PRS92 conversions. Eight independent PROJ 9.8.1 locations passed. | Custom CRS definitions and validated cross-datum and vertical operations. |
 | 6 · Interoperability | Point import preview and atomic commit, source file retention, project data and draft drawing exports, geographic overlay interchange, and checksummed project backup/restore. | Additional instrument samples and format-compatibility checks. Supported subsets and limits are documented in [File formats](FILE_FORMATS.md). |
-| 7 · Offline and cloud | Versioned offline shell reopened an imported project in both browsers. Optional shared point accounts, PostgreSQL role policies, revision checks and account-scoped outbox with explicit conflict resolution passed local tests. | Hosted Supabase end-to-end and multi-device checks, sync for other entities, and guest-to-account migration. Cloud is disabled by default. |
-| 8 · Advanced geometry | Draft convex subdivision by equal or specified area, contour and profile preview, and cut/fill to a single reference plane. Independent geometry fixtures and mobile browser exercise passed. | Frontage constraints, general subdivision, breaklines and constrained terrain, and surface-to-surface volumes. |
-| 9 · QA and release | Production build, GitHub Actions workflow, static deployment configuration, synthetic sample, local dependency audit and performance checks. | Hosted deployment and CI execution, physical device installation, release accessibility review and professional verification. |
+| 7 · Offline and cloud | Versioned offline shell reopened an imported project in both browsers. PostgreSQL role policies, revision checks, explicit local point copying and account-scoped conflict resolution passed local tests. | Hosted Supabase end-to-end and multi-device checks, sync for other entities, and migration of guest data beyond point copying. Cloud is disabled by default. |
+| 8 · Advanced geometry | Draft convex subdivision with frontage checks, contour and profile preview, terrain boundaries and existing-edge breaklines, and cut/fill against a plane or matched surface controls. Independent geometry fixtures and mobile browser exercise passed. | General subdivision, insertion of new breakline edges and volume comparison across different meshes. |
+| 9 · QA and release | Production build, successful GitHub Actions run, static deployment configuration, synthetic sample, local dependency audit and performance checks. | Hosted deployment, physical device installation, release accessibility review and professional verification. |
 
 Checks passed with a frozen offline install, lint, typecheck, 63 unit/integration/UI tests, a production build, and 8 end-to-end tests in each of Edge and Chrome. The browser tests used a managed local preview with the deployment content security policy. The production dependency audit reported zero advisories. Vite reports a chunk-size warning for the two lazy ExcelJS bundles.
 

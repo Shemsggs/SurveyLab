@@ -2,7 +2,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { Plus } from 'lucide-react'
 import { useRef, useState, type FormEvent } from 'react'
 import { useOutletContext } from 'react-router'
-import type { PointRecord } from '../../data/local/database'
+import type { PointRecord, ProjectRecord } from '../../data/local/database'
 import { pointInput, projects, type ProjectWorkspace } from '../../data/local/projects'
 import type { PointInput } from '../../data/schemas/project'
 import { readFormText, useProjectAction } from '../projects/ProjectRoutes'
@@ -45,7 +45,7 @@ function PointForm({ current, unit, pending, onSave, onCancel }: {
 
 export function ProjectPoints() {
   const { project, points } = useOutletContext<ProjectWorkspace>()
-  const [editor, setEditor] = useState<PointRecord | 'new' | null>(null)
+  const [editor, setEditor] = useState<{ point: PointRecord | null; project: ProjectRecord } | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [search, setSearch] = useState('')
   const [confirmRemove, setConfirmRemove] = useState(false)
@@ -75,16 +75,16 @@ export function ProjectPoints() {
     <section className="work-panel" aria-labelledby="project-points-title">
       <div className="work-toolbar work-heading">
         <div><h2 id="project-points-title">Coordinate records</h2><p className="work-muted">{shown.length} of {points.length} points</p></div>
-        {active && <button className="work-button primary" disabled={action.pending} onClick={() => setEditor('new')}>
+        {active && <button className="work-button primary" disabled={action.pending} onClick={() => setEditor({ point: null, project })}>
           <Plus size={17} aria-hidden="true" /> New point
         </button>}
       </div>
       {active && editor && <div className="work-content work-inset">
-        <h3>{editor === 'new' ? 'New point' : 'Edit ' + editor.number}</h3>
-        <PointForm key={editor === 'new' ? 'new' : editor.id} current={editor === 'new' ? null : editor}
-          unit={project.unit} pending={action.pending} onCancel={() => setEditor(null)} onSave={(input) => {
+        <h3>{editor.point ? 'Edit ' + editor.point.number : 'New point'}</h3>
+        <PointForm key={editor.point?.id ?? 'new'} current={editor.point}
+          unit={editor.project.unit} pending={action.pending} onCancel={() => setEditor(null)} onSave={(input) => {
             void action.run(async () => {
-              await projects.savePoints(project.id, [{ input, expected: editor === 'new' ? undefined : editor }], project)
+              await projects.savePoints(editor.project.id, [{ input, expected: editor.point ?? undefined }], editor.project)
               setEditor(null)
             })
           }} />
@@ -140,7 +140,7 @@ export function ProjectPoints() {
                         return next
                       })
                     }} /></td>}
-                  <th scope="row">{active ? <button className="point-link" onClick={() => setEditor(point)}>{point.number}</button> : point.number}</th>
+                  <th scope="row">{active ? <button className="point-link" onClick={() => setEditor({ point, project })}>{point.number}</button> : point.number}</th>
                   <td>{point.easting}</td><td>{point.northing}</td><td>{point.elevation ?? '—'}</td>
                   <td className="bounded-cell">{point.description || '—'}</td><td className="bounded-cell">{point.group || '—'}</td>
                   <td>{point.fix}</td><td>{point.accuracy ?? '—'}</td><td title={point.observedAt}>{point.source}</td>

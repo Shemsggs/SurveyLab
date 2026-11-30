@@ -66,4 +66,13 @@ describe('local projects', () => {
     expect(copyData.points[0]?.id).not.toBe(first?.id)
     expect(await db.point_observations.where('projectId').equals(copy.id).count()).toBe(2)
   })
+
+  it('keeps the projected CRS fixed while working points or raw observations exist', async () => {
+    const project = await repo.create({ ...input, crsCode: 'EPSG:3123' })
+    const [point] = await repo.savePoints(project.id, [{ input: fields('A') }], project)
+    await expect(repo.update(project, input)).rejects.toThrow(/CRS.*fixed/)
+    await repo.removePoints(project.id, [point!])
+    expect((await repo.workspace(project.id))?.points).toEqual([])
+    await expect(repo.update(project, input)).rejects.toThrow(/CRS.*fixed/)
+  })
 })

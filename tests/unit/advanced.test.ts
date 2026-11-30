@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { subdivideConvexLot } from '../../src/engine/subdivision'
-import { buildTerrain, cutAndFill, sampleProfile, terrainContour } from '../../src/engine/terrain'
+import { buildTerrain, constrainTerrain, cutAndFill, cutAndFillBetweenSurfaces, sampleProfile, terrainContour } from '../../src/engine/terrain'
+import { constrainedVolumeFixture, frontageFixture } from '../fixtures/advanced-constraints'
 import { concaveBoundary, grid, p } from '../fixtures/phase2'
 
 const rectangle = [p(0, 0), p(30, 0), p(30, 40), p(0, 40)]
@@ -41,4 +42,26 @@ it('splits cut and fill at zero crossings and rejects conflicting or collinear T
   expect(volumes.fill).toBeCloseTo(625 / 6, 10)
   expect(() => buildTerrain(grid, [...triangle, { ...p(0, 0), elevation: 4 }])).toThrow(/duplicate/i)
   expect(() => buildTerrain(grid, triangle.map((point, index) => ({ ...point, northing: 0, easting: index * 5 })))).toThrow(/collinear/i)
+})
+
+it('measures frontage along the selected edge and rejects a minimum the lots cannot meet', () => {
+  const { boundary, edge, count, expectedLengths } = frontageFixture
+  const pieces = subdivideConvexLot(grid, boundary, 'easting', count, { edgeIndex: edge, minimum: 10 })
+  for (const [index, piece] of pieces.entries()) expect(piece.frontageLength).toBeCloseTo(expectedLengths[index]!, 7)
+  expect(() => subdivideConvexLot(grid, boundary, 'easting', count, { edgeIndex: edge, minimum: 11 })).toThrow(/frontage/)
+  expect(() => subdivideConvexLot(grid, boundary, 'easting', count, { edgeIndex: 1, minimum: 1 })).toThrow(/crosses/)
+})
+
+it('clips a terrain to its boundary, keeps a supported breakline, and compares matched surfaces', () => {
+  const { surface, planeElevation, cut, fill } = constrainedVolumeFixture
+  const mesh = buildTerrain(grid, [...surface, { ...p(12, 12), elevation: 12 }])
+  const retained = constrainTerrain(mesh, surface, [surface.slice(0, 2)])
+  expect(retained.triangles).toHaveLength(1)
+  expect(sampleProfile(retained, p(2, 2), p(8, 8), 2).map((point) => point.elevation)).toEqual([2, null])
+  expect(() => constrainTerrain(mesh, surface, [[p(0, 0), p(12, 12)]])).toThrow(/mesh edge/)
+  const reference = retained.points.map((point) => ({ ...point, elevation: planeElevation }))
+  const volumes = cutAndFillBetweenSurfaces(retained, reference)
+  expect(volumes.cut).toBeCloseTo(cut, 10)
+  expect(volumes.fill).toBeCloseTo(fill, 10)
+  expect(() => cutAndFillBetweenSurfaces(retained, reference.slice(1))).toThrow(/control|vertices/i)
 })
