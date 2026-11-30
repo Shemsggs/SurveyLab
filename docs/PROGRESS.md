@@ -7,6 +7,7 @@
 - Verified lot frontage, constrained terrain and matched-surface volumes against independent fixtures. Verified that unsupported constraints and mismatched surface controls are rejected.
 - Verified owner/editor revision conflicts in embedded PostgreSQL and tested interrupted delivery, explicit local copy, and duplicate resolution in the local outbox. Fixed cloud downloads so short server pages cannot skip point edits or deletions.
 - Staged a service worker update in Edge. It waited for both tabs to close, replaced the old shell cache, and reopened the saved project offline.
+- Verified Chromium installability checks and offline point creation, reopening, and plotting using a Pixel 7 browser profile in Edge and Chrome. The home-screen installation and airplane-mode procedure is in [Testing](TESTING.md).
 
 Local lint, typecheck, build, and 70 automated tests passed. Playwright passed 11 tests each in Edge and Chrome against a production preview with the deployment content security policy. The opt-in benchmarks were skipped for this pass. Vite still warns about the two ExcelJS chunks. [GitHub Actions](https://github.com/Shemsggs/SurveyLab/actions/runs/46440786243) passed and published a production artifact for `c92b3f6`. Hosted Supabase with two live accounts and physical-device installation remain open.
 

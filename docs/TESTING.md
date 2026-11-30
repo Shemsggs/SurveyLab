@@ -22,4 +22,15 @@ The [cloud authorization test](../tests/integration/cloud-rls.test.ts) runs the 
 ## Deferred verification follow-up
 
 - Exercise the account sign-in, explicit local point copy, revision refresh, and conflict resolution with two clients connected to a hosted Supabase project. Local PostgreSQL and outbox coverage is recorded in [Progress](PROGRESS.md).
-- Review the GitHub Actions production archive before hosted deployment and verify installation on physical devices.
+- Review the GitHub Actions production archive before hosted deployment and run the phone acceptance test below on physical devices.
+
+## Phone installation and offline test
+
+Open a production preview over HTTPS on the phone. For a local Android test, run `pnpm build` and `pnpm preview`, forward phone port `4173` to `localhost:4173` on the computer over USB, and open `http://localhost:4173` in Android Chrome. Unplug USB during the offline check. [Chrome USB port forwarding](https://developer.chrome.com/docs/devtools/remote-debugging/local-server)
+
+1. Install from Chrome using **Add to home screen → Install**, or from Safari using **Share → Add to Home Screen** with **Open as Web App** enabled when shown. Launch SurveyLab from the home-screen icon while online and wait for **Settings → Ready to reopen offline**. [Android Chrome](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid) · [iPhone Safari](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios)
+2. Close the app. Turn on airplane mode, confirm Wi‑Fi and cellular data are off, and relaunch from the home-screen icon. The guest workspace should open.
+3. While offline, create a local-grid project named `Phone offline test`. Save point `OFF-1` with easting `100` and northing `200`, then check that the plot shows one point.
+4. Close and relaunch again while offline. Reopen the project and confirm that `OFF-1` still shows easting `100` and northing `200`. Record the phone model, OS, browser, and result.
+
+The [automated mobile test](../tests/e2e/mobile-offline.spec.ts) checks Chromium installability and offline save and reopen in a Pixel 7 browser profile. The physical-device test also checks the operating system’s home-screen installation and launch.
