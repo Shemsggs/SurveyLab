@@ -44,6 +44,14 @@ test('previews and exports a local WGS 84 overlay without enabling map tiles', a
   await page.goto('/projects')
   await page.getByRole('button', { name: 'Create sample project' }).click()
   await page.getByRole('link', { name: 'Map', exact: true }).click()
+  const map = page.getByRole('region', { name: 'Geographic map' })
+  for (const name of ['Zoom in', 'Zoom out']) {
+    const button = map.getByRole('button', { name, exact: true })
+    await expect(button).toBeVisible()
+    const bounds = (await button.boundingBox())!
+    expect(bounds.width).toBeGreaterThanOrEqual(24)
+    expect(bounds.height).toBeGreaterThanOrEqual(24)
+  }
   await page.getByLabel('Local overlay file').setInputFiles({
     name: 'control.geojson', mimeType: 'application/geo+json',
     buffer: Buffer.from(JSON.stringify({ type: 'Feature', geometry: { type: 'Point', coordinates: [121, 14.6, 8] }, properties: { name: 'Example' } })),

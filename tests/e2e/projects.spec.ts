@@ -9,12 +9,20 @@ test('creates points, draws a snapped shape, and keeps the records after reload'
 
   for (const [id, east] of [['P1', '500000.50000'], ['P2', '500015.50000']] as const) {
     await page.getByRole('button', { name: 'New point' }).click()
+    await expect(page.getByRole('textbox', { name: 'Point ID' })).toBeFocused()
     await page.getByRole('textbox', { name: 'Point ID' }).fill(id)
     await page.getByRole('textbox', { name: /Easting/ }).fill(east)
     await page.getByRole('textbox', { name: /Northing/ }).fill('1500000')
     await page.getByRole('button', { name: 'Add point' }).click()
     await expect(page.getByRole('button', { name: id, exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'New point' })).toBeFocused()
   }
+
+  const firstPoint = page.getByRole('button', { name: 'P1', exact: true })
+  await firstPoint.press('Enter')
+  await expect(page.getByRole('textbox', { name: 'Point ID' })).toBeFocused()
+  await page.getByRole('button', { name: 'Cancel', exact: true }).press('Enter')
+  await expect(firstPoint).toBeFocused()
 
   await page.getByRole('link', { name: 'Plot', exact: true }).click()
   await expect(page.getByRole('img', { name: /plan view of 2/i })).toBeVisible()

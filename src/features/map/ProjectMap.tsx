@@ -8,6 +8,8 @@ import KML from 'ol/format/KML.js'
 import TileLayer from 'ol/layer/Tile.js'
 import VectorLayer from 'ol/layer/Vector.js'
 import OlMap from 'ol/Map.js'
+import Zoom from 'ol/control/Zoom.js'
+import { defaults as defaultControls } from 'ol/control/defaults.js'
 import { fromLonLat } from 'ol/proj.js'
 import Projection from 'ol/proj/Projection.js'
 import OSM from 'ol/source/OSM.js'
@@ -20,6 +22,13 @@ import { horizontalCrs, transformHorizontal } from '../../engine/crs'
 import { parseGeoJson } from '../../services/import/geojson'
 import { limitFile, readZip, safeXml } from '../../services/import/safe-files'
 import { download } from '../../services/export/project'
+
+function zoomSymbol(symbol: string) {
+  const label = document.createElement('span')
+  label.setAttribute('aria-hidden', 'true')
+  label.textContent = symbol
+  return label
+}
 
 async function overlayFeatures(file: File) {
   limitFile(file)
@@ -81,8 +90,11 @@ function MapView({ code, points }: { code?: string; points: ProjectWorkspace['po
     if (!target.current) return
     const vector = new VectorSource({ wrapX: false })
     const projectVector = new VectorSource({ wrapX: false })
+    const controls = defaultControls({ zoom: false })
+    controls.insertAt(0, new Zoom({ zoomInLabel: zoomSymbol('+'), zoomOutLabel: zoomSymbol('−') }))
     const instance = new OlMap({
       target: target.current, layers: [new VectorLayer({ source: vector }), new VectorLayer({ source: projectVector })],
+      controls,
       view: native ? new View({ projection: new Projection({ code: native, units: 'm' }),
         center: [500000, 1500000], resolution: 100, minResolution: 0.01 }) :
         new View({ center: fromLonLat([121, 14.6]), zoom: 5, multiWorld: false }),

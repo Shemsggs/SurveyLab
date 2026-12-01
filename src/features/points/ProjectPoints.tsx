@@ -1,6 +1,6 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Plus } from 'lucide-react'
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useOutletContext } from 'react-router'
 import type { PointRecord, ProjectRecord } from '../../data/local/database'
 import { pointInput, projects, type ProjectWorkspace } from '../../data/local/projects'
@@ -25,7 +25,7 @@ function PointForm({ current, unit, pending, onSave, onCancel }: {
     })
   }
   return <form className="work-form points-form" onSubmit={submit}>
-    <label>Point ID<input name="number" defaultValue={value?.number} maxLength={64} required /></label>
+    <label>Point ID<input name="number" defaultValue={value?.number} maxLength={64} required autoFocus /></label>
     <label>Easting ({unit})<input name="easting" inputMode="decimal" defaultValue={value?.easting} maxLength={100} required /></label>
     <label>Northing ({unit})<input name="northing" inputMode="decimal" defaultValue={value?.northing} maxLength={100} required /></label>
     <label>Elevation ({unit})<input name="elevation" inputMode="decimal" defaultValue={value?.elevation} maxLength={100} /></label>
@@ -50,6 +50,8 @@ export function ProjectPoints() {
   const [search, setSearch] = useState('')
   const [confirmRemove, setConfirmRemove] = useState(false)
   const scroll = useRef<HTMLDivElement>(null)
+  const editorTrigger = useRef<HTMLButtonElement | null>(null)
+  const newPoint = useRef<HTMLButtonElement>(null)
   const action = useProjectAction()
   const active = project.status === 'active'
   const needle = search.trim().toLocaleLowerCase()
@@ -61,6 +63,19 @@ export function ProjectPoints() {
   const rows = virtualizer.getVirtualItems()
   const first = rows[0]
   const last = rows.at(-1)
+
+  useEffect(() => {
+    if (editor || action.pending || !editorTrigger.current) return
+    const trigger = editorTrigger.current
+    editorTrigger.current = null
+    const destination = trigger.isConnected ? trigger : newPoint.current
+    destination?.focus()
+  }, [editor, action.pending])
+
+  function openEditor(point: PointRecord | null, trigger: HTMLButtonElement) {
+    editorTrigger.current = trigger
+    setEditor({ point, project })
+  }
 
   function bulkGroup(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -75,7 +90,8 @@ export function ProjectPoints() {
     <section className="work-panel" aria-labelledby="project-points-title">
       <div className="work-toolbar work-heading">
         <div><h2 id="project-points-title">Coordinate records</h2><p className="work-muted">{shown.length} of {points.length} points</p></div>
-        {active && <button className="work-button primary" disabled={action.pending} onClick={() => setEditor({ point: null, project })}>
+        {active && <button className="work-button primary" ref={newPoint} disabled={action.pending}
+          onClick={(event) => openEditor(null, event.currentTarget)}>
           <Plus size={17} aria-hidden="true" /> New point
         </button>}
       </div>
@@ -140,7 +156,7 @@ export function ProjectPoints() {
                         return next
                       })
                     }} /></td>}
-                  <th scope="row">{active ? <button className="point-link" onClick={() => setEditor({ point, project })}>{point.number}</button> : point.number}</th>
+                  <th scope="row">{active ? <button className="point-link" onClick={(event) => openEditor(point, event.currentTarget)}>{point.number}</button> : point.number}</th>
                   <td>{point.easting}</td><td>{point.northing}</td><td>{point.elevation ?? '—'}</td>
                   <td className="bounded-cell">{point.description || '—'}</td><td className="bounded-cell">{point.group || '—'}</td>
                   <td>{point.fix}</td><td>{point.accuracy ?? '—'}</td><td title={point.observedAt}>{point.source}</td>

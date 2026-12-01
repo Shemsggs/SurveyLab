@@ -31,7 +31,7 @@
   min-height: 2.55rem;
   min-width: 0;
   padding: .38rem .55rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-border);
   border-radius: .4rem;
   background: var(--inset);
   color: var(--text);
@@ -91,6 +91,8 @@
 .lot-summary { display: grid; gap: .75rem; }
 .lot-summary ol { display: grid; gap: .3rem; padding-left: 1.25rem; list-style: decimal; font-size: .875rem; }
 .live-map { height: clamp(18rem, 55vh, 36rem); background: var(--plot); }
+.live-map .ol-control button { min-width: 2rem; min-height: 2rem; }
+.live-map .ol-control button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 .coordinate-result { display: flex; gap: 1rem; flex-wrap: wrap; margin-top: .6rem; }
 .coordinate-result dt { color: var(--muted); text-transform: capitalize; font-size: .8125rem; }
 .coordinate-result dd { font-family: var(--font-mono); font-size: .875rem; }

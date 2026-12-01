@@ -1,5 +1,14 @@
 # Progress
 
+## Local release checks · 2026-12-01
+
+- The point editor now focuses Point ID when opened and restores focus when it closes. Playwright verifies focus on opening, after saving a new point and after canceling a row edit.
+- The map zoom controls now expose descriptive button names, larger targets and a visible keyboard focus indicator. Form field borders exceed 3:1 contrast against the adjacent field and panel backgrounds in both themes.
+- An Edge axe-core 4.14.1 pass at 320 CSS pixels found no violations among the tested WCAG A and AA rules across 13 guest screens in light and dark mode. No page-level horizontal overflow appeared in those states. Manual assistive-technology testing remains open.
+- Lint, typecheck, the production build and all 71 Vitest tests passed with the 100,000-point import benchmark enabled. Playwright passed all 13 tests in both Edge and Chrome with the 10,000-point browser benchmark enabled, using a local production preview with the deployment content security policy. The production dependency audit reported zero advisories. Vite still warns about the two ExcelJS chunks.
+
+Hosted deployment, two-account hosted Supabase verification, physical-device installation and professional survey review remain open.
+
 ## Deferred verification
 
 - Verified WGS 84 UTM and native PRS92 project maps offline in Edge and Chrome. Added a two-tab regression test and fixed point entry so a grid change in another tab blocks the stale submission. Verified the CRS remains fixed after working points are removed while raw observations still exist.

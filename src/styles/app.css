@@ -15,6 +15,7 @@
     --text: light-dark(#172230, #e8eef5);
     --muted: light-dark(#4d5d69, #aab8c6);
     --line: light-dark(#d9e2e8, #29394b);
+    --field-border: light-dark(#7d8b97, #63768b);
     --accent: light-dark(#065f46, #6ee7b7);
     --accent-soft: light-dark(#e4f4ec, #18362e);
     --survey-stroke: light-dark(#067354, #6ee7b7);
