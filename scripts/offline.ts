@@ -18,10 +18,12 @@ export function offlineShell(): Plugin {
         .sort()
       if (!files.includes('index.html')) throw new Error('The offline cache needs the built application shell.')
       const template = await readFile(resolve(config.root, 'src/service-worker.js'), 'utf8')
-      const hash = createHash('sha256').update(template)
-      for (const file of files) hash.update(file).update(await readFile(resolve(output, file)))
-      const worker = template.replace('__CACHE_VERSION__', hash.digest('hex').slice(0, 18))
-        .replace('/* PRECACHE_PATHS */ []', JSON.stringify(files.map((file) => '/' + file)))
+      const manifest = JSON.stringify(Object.fromEntries(await Promise.all(files.map(async (file) => {
+        const hash = createHash('sha256').update(await readFile(resolve(output, file))).digest('base64')
+        return ['/' + file, 'sha256-' + hash]
+      }))))
+      const version = createHash('sha256').update(template).update(manifest).digest('hex').slice(0, 18)
+      const worker = template.replace('__CACHE_VERSION__', version).replace('/* PRECACHE_ASSETS */ {}', manifest)
       await writeFile(resolve(output, 'sw.js'), worker)
     },
   }

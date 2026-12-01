@@ -1,45 +1,53 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useOutletContext } from 'react-router'
-import { projectGrid, resolveVertices, type ProjectWorkspace } from '../../data/local/projects'
+import { projectGrid, projects, resolveVertices, type ProjectWorkspace } from '../../data/local/projects'
 import { samePoint, type PlanarPoint } from '../../engine/coordinates'
 import { download } from '../../services/export/project'
 import type { GeometryRequest, GeometryResult } from '../../workers/geometry.worker'
-import { readFormText } from '../projects/ProjectRoutes'
+import { readFormText, useProjectAction } from '../projects/ProjectRoutes'
 
-function useGeometry() {
-  const [result, setResult] = useState<GeometryResult | null>(null)
-  const [error, setError] = useState('')
-  const [pending, setPending] = useState(false)
+function useGeometry(sourceKey: string) {
+  const source = useMemo(() => ({ sourceKey }), [sourceKey])
+  const [calculation, setCalculation] = useState<{
+    source: typeof source; pending?: boolean; result?: GeometryResult; error?: string
+  } | null>(null)
   const worker = useRef<Worker | null>(null)
-  useEffect(() => () => worker.current?.terminate(), [])
+  useEffect(() => () => {
+    worker.current?.terminate()
+    worker.current = null
+  }, [source])
 
   function clear() {
     worker.current?.terminate()
     worker.current = null
-    setPending(false)
-    setResult(null)
-    setError('')
+    setCalculation(null)
   }
 
   function run(request: GeometryRequest) {
-    setPending(true); setError(''); setResult(null)
-    worker.current?.terminate()
+    clear()
     try {
       const instance = new Worker(new URL('../../workers/geometry.worker.ts', import.meta.url), { type: 'module' })
       worker.current = instance
-      function complete() { instance.terminate(); worker.current = null; setPending(false) }
-      instance.onmessage = ({ data }: MessageEvent<{ result?: GeometryResult; error?: string }>) => {
-        if (data.result) setResult(data.result)
-        if (data.error) setError(data.error)
-        complete()
+      setCalculation({ source, pending: true })
+      function complete(data: { result?: GeometryResult; error?: string }) {
+        if (worker.current !== instance) return
+        instance.terminate()
+        worker.current = null
+        setCalculation({ source, ...data })
       }
-      instance.onerror = () => { setError('The calculation could not start.'); complete() }
+      instance.onmessage = ({ data }: MessageEvent<{ result?: GeometryResult; error?: string }>) => {
+        complete(data)
+      }
+      instance.onerror = () => complete({ error: 'The calculation could not start.' })
       instance.postMessage(request)
     } catch {
-      setPending(false); setError('Background calculation is unavailable in this browser.')
+      clear()
+      setCalculation({ source, error: 'Background calculation is unavailable in this browser.' })
     }
   }
-  return { run, clear, result, error, pending }
+  const current = calculation?.source === source ? calculation : null
+  return { run, clear, result: current?.result, error: current?.error, pending: current?.pending,
+    outdated: !!calculation && !current && !!(calculation.result || calculation.pending) }
 }
 
 interface Drawing {
@@ -89,15 +97,25 @@ function ResultTable({ labels, rows, name }: { labels: string[]; rows: (string |
 
 const display = (value: number) => value.toLocaleString(undefined, { maximumFractionDigits: 6 })
 
+function subdivisionSource({ project, points, plots }: ProjectWorkspace, id: string | undefined) {
+  const grid = projectGrid(project)
+  const plot = plots.find((item) => item.id === id && item.kind === 'polygon')
+  const coordinates = plot ? resolveVertices(plot.vertices, new Map(points.map((point) => [point.id, point])))
+    .map(({ easting, northing }) => ({ easting, northing })) : []
+  return { grid, coordinates, key: JSON.stringify([grid, plot?.id, coordinates]) }
+}
+
 export function Subdivision() {
-  const { project, plots, points } = useOutletContext<ProjectWorkspace>()
-  const action = useGeometry()
+  const workspace = useOutletContext<ProjectWorkspace>()
+  const { project, plots } = workspace
+  const exportAction = useProjectAction()
   const [kind, setKind] = useState('equal')
   const [boundaryId, setBoundaryId] = useState('')
   const [frontage, setFrontage] = useState(false)
   const boundaries = plots.filter((plot) => plot.kind === 'polygon')
   const selected = boundaries.find((plot) => plot.id === boundaryId) ?? boundaries[0]
-  const coordinates = selected ? resolveVertices(selected.vertices, new Map(points.map((point) => [point.id, point]))) : []
+  const { grid, coordinates, key } = subdivisionSource(workspace, selected?.id)
+  const action = useGeometry(key)
   const corners = coordinates.length && samePoint(coordinates[0]!, coordinates.at(-1)!) ? coordinates.length - 1 : coordinates.length
   const pieces = action.result?.kind === 'subdivision' ? action.result.plots : null
   const withFrontage = !!pieces?.some((piece) => piece.frontageLength !== undefined)
@@ -106,8 +124,9 @@ export function Subdivision() {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     if (!selected) return
+    exportAction.clearError()
     action.run({
-      kind: 'subdivision', grid: projectGrid(project),
+      kind: 'subdivision', grid,
       boundary: coordinates,
       axis: readFormText(form, 'axis') as 'easting' | 'northing',
       areas: kind === 'equal' ? Number(readFormText(form, 'count')) :
@@ -117,7 +136,7 @@ export function Subdivision() {
   }
   return <Section title="Draft subdivision" detail="Divide a convex boundary with parallel grid cuts. Verify every proposed lot professionally.">
     {!boundaries.length ? <p className="work-empty">Draw a boundary in <Link className="text-link" to="../plot">Plot</Link> to start.</p> :
-      <form className="work-form work-content" onSubmit={submit} onChange={action.clear}>
+      <form className="work-form work-content" onSubmit={submit} onChange={() => { action.clear(); exportAction.clearError() }}>
         <label>Parent boundary<select value={selected?.id ?? ''} onChange={(event) => setBoundaryId(event.target.value)}>{boundaries.map((plot, index) =>
           <option value={plot.id} key={plot.id}>{plot.label || 'Boundary ' + (index + 1)}</option>)}</select></label>
         <label>Cut direction<select name="axis"><option value="easting">North–south cut lines</option><option value="northing">East–west cut lines</option></select></label>
@@ -136,6 +155,7 @@ export function Subdivision() {
         <div className="form-wide"><button className="work-button primary" disabled={action.pending}>Calculate proposal</button></div>
       </form>}
     {action.pending && <p className="work-empty" role="status">Calculating proposed lots…</p>}
+    {action.outdated && <p className="work-empty" role="status">The source boundary changed. Calculate the proposal again.</p>}
     {action.error && <p className="work-error" role="alert">{action.error}</p>}
     {pieces && <>
       <GeometryPreview label={'Proposal with ' + pieces.length + ' draft lots'} drawings={pieces.map((item, index) =>
@@ -144,10 +164,17 @@ export function Subdivision() {
         ...(withFrontage ? ['Frontage (' + project.unit + ')'] : [])]}
         rows={pieces.map((item, index) => [index + 1, display(item.area), display(item.perimeter),
           ...(withFrontage ? [item.frontageLength === undefined ? '—' : display(item.frontageLength)] : [])])} />
-      <div className="work-content"><button className="work-button" onClick={() => download(new Blob([JSON.stringify({
-        status: 'draft pending professional verification', grid: projectGrid(project), pieces,
-      })], { type: 'application/json' }), project.name + '-subdivision-draft.json')}>Download draft coordinates</button></div>
+      <div className="work-content"><button className="work-button" disabled={exportAction.pending} onClick={() => void exportAction.run(async () => {
+        const latest = await projects.workspace(project.id)
+        if (!latest || subdivisionSource(latest, selected?.id).key !== key) {
+          action.clear()
+          throw new Error('The source boundary changed. Calculate the proposal again.')
+        }
+        download(new Blob([JSON.stringify({ status: 'draft pending professional verification', grid, pieces })],
+          { type: 'application/json' }), latest.project.name + '-subdivision-draft.json')
+      })}>Download draft coordinates</button></div>
     </>}
+    {exportAction.error && <p className="work-error" role="alert">{exportAction.error}</p>}
   </Section>
 }
 
@@ -160,7 +187,11 @@ function Section({ title, detail, children }: { title: string; detail: string; c
 
 export function Terrain() {
   const { project, points, plots } = useOutletContext<ProjectWorkspace>()
-  const action = useGeometry()
+  const { id, crsCode, unit } = project
+  const sourceKey = useMemo(() => JSON.stringify([id, crsCode, unit, points.map((point) => [point.id, point.revision]),
+    plots.filter((plot) => plot.kind !== 'circle' && plot.kind !== 'point').map((plot) => [plot.id, plot.revision])]),
+  [id, crsCode, unit, points, plots])
+  const action = useGeometry(sourceKey)
   const [surfaceGroup, setSurfaceGroup] = useState('')
   const [comparison, setComparison] = useState('plane')
   const elevated = points.flatMap((point) => point.elevation === null ? [] : [{ ...point, elevation: point.elevation }])
@@ -232,6 +263,7 @@ export function Terrain() {
       <div className="form-wide"><button className="work-button primary" disabled={selected.length < 3 || action.pending}>Calculate terrain</button></div>
     </form>
     {action.pending && <p className="work-empty" role="status">Calculating terrain…</p>}
+    {action.outdated && <p className="work-empty" role="status">The source points or constraints changed. Calculate the terrain again.</p>}
     {action.error && <p className="work-error" role="alert">{action.error}</p>}
     {report && <>
       <GeometryPreview drawings={drawings} label={'Terrain with ' + report.mesh.triangles.length + ' triangles and ' + report.segments.length + ' contour segments'} />

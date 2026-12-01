@@ -3,7 +3,7 @@ import { Dexie } from 'dexie'
 import { useState, type FormEvent } from 'react'
 import { useOutletContext } from 'react-router'
 import { database } from '../../data/local/database'
-import type { ProjectWorkspace } from '../../data/local/projects'
+import { sameProjectGrid, type ProjectWorkspace } from '../../data/local/projects'
 import { saveTraverse, type TraverseRawInput } from '../../data/local/traverses'
 import { readFormText, useProjectAction } from '../projects/ProjectRoutes'
 
@@ -12,6 +12,7 @@ const display = (value: number) => value.toLocaleString(undefined, { maximumFrac
 export function ProjectTraverse() {
   const { project } = useOutletContext<ProjectWorkspace>()
   const [kind, setKind] = useState<TraverseRawInput['kind']>('closed')
+  const [draftGrid, setDraftGrid] = useState<ProjectWorkspace['project'] | null>(null)
   const [selected, setSelected] = useState('')
   const action = useProjectAction()
   const saved = useLiveQuery(() => database.traverse_runs.where('[projectId+createdAt]')
@@ -22,7 +23,7 @@ export function ProjectTraverse() {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     void action.run(async () => {
-      const run = await saveTraverse(project.id, project, {
+      const run = await saveTraverse(project.id, draftGrid ?? project, {
         name: readFormText(form, 'name'), kind, method: readFormText(form, 'method') as TraverseRawInput['method'],
         startEasting: readFormText(form, 'startEasting'), startNorthing: readFormText(form, 'startNorthing'),
         endEasting: readFormText(form, 'endEasting'), endNorthing: readFormText(form, 'endNorthing'),
@@ -35,8 +36,9 @@ export function ProjectTraverse() {
   return <>
     {project.status === 'active' && <section className="work-panel work-content">
       <h2>Traverse observations</h2>
-      <p>Enter grid distances in {project.unit} and azimuths clockwise from grid north.</p>
-      <form className="work-form" onSubmit={submit}>
+      <p>Enter grid distances in {draftGrid?.unit ?? project.unit} and azimuths clockwise from grid north.</p>
+      <form className="work-form" onSubmit={submit} onChange={() => setDraftGrid((previous) => previous ?? project)}
+        onReset={() => { setDraftGrid(null); setKind('closed'); action.clearError() }}>
         <label>Run name<input name="name" required maxLength={120} /></label>
         <label>Traverse type<select value={kind} onChange={(event) => setKind(event.target.value as typeof kind)}>
           <option value="closed">Closed</option><option value="connecting">Connecting</option><option value="open">Open</option>
@@ -54,7 +56,13 @@ export function ProjectTraverse() {
         </select></label>
         {kind === 'closed' && <label>Interior angles in degrees, optional<textarea name="angles" rows={2} maxLength={30000} /></label>}
         <label className="form-wide">Distance, azimuth. One leg per line<textarea name="legs" rows={5} required maxLength={100000} /></label>
-        <div className="form-wide"><button className="work-button primary" disabled={action.pending}>Calculate and save run</button></div>
+        <div className="form-wide work-actions">
+          <button className="work-button primary" disabled={action.pending}>Calculate and save run</button>
+          {draftGrid && !sameProjectGrid(draftGrid, project) && <>
+            <p className="work-muted" role="status">The project grid changed while entering observations. Clear the draft to use the current grid.</p>
+            <button type="reset" className="work-button" disabled={action.pending}>Clear traverse draft</button>
+          </>}
+        </div>
       </form>
       {action.error && <p className="work-error" role="alert">{action.error}</p>}
     </section>}

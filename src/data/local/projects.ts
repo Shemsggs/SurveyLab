@@ -24,9 +24,12 @@ interface PointWrite {
 
 export type ExpectedGrid = ProjectRecord['unit'] | Pick<ProjectRecord, 'unit' | 'crsCode'>
 
+export function sameProjectGrid(left: ExpectedGrid, right: Pick<ProjectRecord, 'unit' | 'crsCode'>) {
+  return typeof left === 'string' ? left === right.unit : left.unit === right.unit && left.crsCode === right.crsCode
+}
+
 export function assertCurrentGrid(project: ProjectRecord, expected?: ExpectedGrid) {
-  if (expected && (project.unit !== (typeof expected === 'string' ? expected : expected.unit) ||
-      (typeof expected !== 'string' && project.crsCode !== expected.crsCode))) {
+  if (expected && !sameProjectGrid(expected, project)) {
     throw new Error('The project CRS or unit changed. Review your coordinates before saving.')
   }
 }

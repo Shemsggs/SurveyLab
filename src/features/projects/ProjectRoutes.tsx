@@ -28,7 +28,7 @@ export function useProjectAction() {
       setPending(false)
     }
   }
-  return { pending, error, run }
+  return { pending, error, run, clearError: () => setError('') }
 }
 
 function ProjectForm({ initial, label, pending, onSave }: {
@@ -176,6 +176,6 @@ export function ProjectLayout() {
       <NavLink to="subdivision">Subdivision</NavLink>
       <NavLink to="terrain">Terrain</NavLink>
     </nav>
-    <Outlet context={result} />
+    <Outlet key={project.id} context={result} />
   </>
 }

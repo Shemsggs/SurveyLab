@@ -1,5 +1,14 @@
 # Progress
 
+## Stabilization findings 1–4 · 2026-12-01
+
+- Plot and traverse drafts now retain the CRS and unit from the start of entry. Saves reject a changed project grid transactionally. Two-tab browser tests cover metre-to-foot changes, a same-unit switch to PRS92, and restarting the draft successfully. [Grid and save changes](AUDIT.md#remediation-of-findings-14--2026-12-01)
+- Subdivision and terrain discard obsolete results when their inputs or referenced geometry change. Subdivision export checks the current stored boundary. Browser tests verified that moving a linked point removed the old results and that the recalculated proposal had two 590 m² lots. [Geometry tools](../src/features/terrain/AdvancedTools.tsx) · [Browser test](../tests/e2e/advanced.spec.ts)
+- Version 3 project backups preserve original source files and raw observations beyond the old total-size limit. Tests round-tripped four near-16 MiB CSV files, split metadata, restored plot references and traverse inputs, and rejected corrupt or truncated backups. Version 1 and 2 ZIP restore remains supported. Browser restore passed offline. [Backup format](FILE_FORMATS.md) · [Integration tests](../tests/integration/files.test.ts) · [Browser restore](../tests/e2e/offline-files.spec.ts)
+- The service worker checks each asset before replacing the active offline cache. The update regression rejects HTTP errors, an HTML fallback, a substituted module and an incorrect MIME type. A complete candidate activates after both tabs close and reopens the saved project offline. [Deployment](DEPLOYMENT.md) · [Update test](../tests/e2e/offline-update.spec.ts)
+
+Lint, typecheck and production build passed. Vitest passed 76 tests including the 100,000-point import benchmark. Playwright passed 18 tests each in Edge and Chrome against the production-preview CSP, including the 10,000-point browser benchmark. The two ExcelJS warnings remain. Backup capacity depends on the device, and undo/redo history remains browser-local. Hosted deployment and rollback, physical-device and manual accessibility testing, professional review, and optional hosted Supabase acceptance remain open. Cloud sharing stays disabled by default.
+
 ## Local release checks · 2026-12-01
 
 - The point editor now focuses Point ID when opened and restores focus when it closes. Playwright verifies focus on opening, after saving a new point and after canceling a row edit.

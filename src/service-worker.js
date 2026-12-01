@@ -1,14 +1,28 @@
 const prefix = 'surveylab-shell-'
 const version = prefix + '__CACHE_VERSION__'
 const shell = '/index.html'
-const paths = /* PRECACHE_PATHS */ []
-const assets = new Set(paths)
+const assets = /* PRECACHE_ASSETS */ {}
+const contentTypes = {
+  js: ['text/javascript', 'application/javascript', 'text/ecmascript', 'application/ecmascript'],
+  css: ['text/css'],
+  html: ['text/html'],
+  webmanifest: ['application/manifest+json', 'application/json'],
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(version)
     try {
-      await cache.addAll(paths.map((path) => new Request(path, { cache: 'reload' })))
+      const results = await Promise.allSettled(Object.entries(assets).map(async ([path, integrity]) => {
+        const request = new Request(path, { cache: 'reload', integrity, redirect: 'error' })
+        const response = await fetch(request)
+        const types = contentTypes[path.split('.').at(-1)]
+        const type = response.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase()
+        if (response.status !== 200 || (types && !types.includes(type))) throw new Error('Invalid offline asset: ' + path)
+        await cache.put(request, response)
+      }))
+      const failure = results.find((result) => result.status === 'rejected')
+      if (failure) throw failure.reason
     } catch (error) {
       await caches.delete(version)
       throw error
@@ -31,6 +45,6 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url)
   if (url.origin !== self.location.origin) return
   const path = request.mode === 'navigate' ? shell : url.pathname
-  if (!assets.has(path)) return
+  if (!Object.hasOwn(assets, path)) return
   event.respondWith((async () => (await (await caches.open(version)).match(path)) ?? fetch(request))())
 })

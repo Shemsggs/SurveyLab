@@ -16,6 +16,8 @@ Visit the preview URL while online and confirm **Ready to reopen offline** in Se
 
 The production build is in `dist/`. It expects the root of an HTTPS origin with a single-page application fallback to `index.html`. On Cloudflare Pages, use `pnpm build` and output directory `dist`. The repository provides `public/_headers` for Pages to apply to static responses. Cloud sync is disabled with the default configuration. [Cloudflare build configuration](https://developers.cloudflare.com/pages/configuration/build-configuration/) · [SPA serving](https://developers.cloudflare.com/pages/configuration/serving-pages/) · [Static response headers](https://developers.cloudflare.com/pages/configuration/headers/)
 
+Publish the complete `dist/` from one build. The service worker verifies the bytes of every cached asset and the content types of HTML, JavaScript, CSS and the manifest. Serve the emitted files without rewriting their contents. A missing, substituted or incorrectly typed resource prevents the new worker from replacing the existing offline cache.
+
 ## Optional shared points
 
 Apply the [shared-point migration](../supabase/migrations/20261130000100_project_points.sql) in a Supabase project and configure email/password authentication. Copy `.env.example` to an ignored local environment file, set `VITE_ENABLE_CLOUD_SYNC=true`, and supply the Supabase URL and the `sb_publishable_` key. Keep server secret and service-role keys out of browser configuration. Adjust `connect-src` in `public/_headers` if the API uses a custom domain. [Supabase local development](https://supabase.com/docs/guides/local-development) · [Row-level security](https://supabase.com/docs/guides/database/postgres/row-level-security)

@@ -36,6 +36,43 @@ test('converts a verified Philippine UTM point and shows the source and target',
   await expect(page.getByText(/284552\.1247/)).toBeVisible()
 })
 
+test('invalidates subdivision and terrain results after a linked point changes in another tab', async ({ page, context }) => {
+  await page.goto('/projects')
+  await page.getByRole('button', { name: 'Create sample project' }).click()
+  await expect(page.getByRole('img', { name: /4 survey points and 1 draft shape/ })).toBeVisible()
+  const project = page.url().replace(/\/plot$/, '')
+  const terrain = await context.newPage()
+  await terrain.goto(project + '/terrain')
+  await terrain.getByLabel(/contour elevation/i).fill('125.5')
+  await terrain.getByLabel(/cut\/fill plane/i).fill('125.5')
+  await terrain.getByLabel(/elevations use one common/i).check()
+  await terrain.getByRole('button', { name: 'Calculate terrain' }).click()
+  const estimate = terrain.getByRole('heading', { name: 'Draft estimates' })
+  await expect(estimate).toBeVisible()
+
+  await page.getByRole('link', { name: 'Subdivision', exact: true }).click()
+  await page.getByRole('button', { name: 'Calculate proposal' }).click()
+  await expect(page.getByRole('cell', { name: '600', exact: true })).toHaveCount(2)
+  const exportDraft = page.getByRole('button', { name: 'Download draft coordinates' })
+  await expect(exportDraft).toBeVisible()
+
+  const editor = await context.newPage()
+  await editor.goto(project + '/points')
+  await editor.getByRole('button', { name: 'P001', exact: true }).click()
+  await editor.getByLabel('Easting (m)').fill('500001')
+  await editor.getByRole('button', { name: 'Save point' }).click()
+  await expect(editor.getByRole('cell', { name: '500001', exact: true })).toBeVisible()
+
+  await expect.soft(exportDraft).toHaveCount(0)
+  await expect.soft(estimate).toHaveCount(0)
+  await page.getByRole('button', { name: 'Calculate proposal' }).click()
+  await expect(page.getByRole('cell', { name: '590', exact: true })).toHaveCount(2)
+  await terrain.getByRole('button', { name: 'Calculate terrain' }).click()
+  await expect(estimate).toBeVisible()
+  await terrain.getByLabel(/contour elevation/i).fill('125.6')
+  await expect(estimate).toHaveCount(0)
+})
+
 test('previews and exports a local WGS 84 overlay without enabling map tiles', async ({ page }) => {
   const tileRequests: string[] = []
   page.on('request', (request) => {

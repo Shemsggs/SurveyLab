@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent } from 'react'
 import { Layer, Shape, Stage } from 'react-konva'
 import { useOutletContext } from 'react-router'
-import { projectGrid, projects, resolveVertices, type ProjectWorkspace } from '../../data/local/projects'
+import { projectGrid, projects, resolveVertices, sameProjectGrid, type ProjectWorkspace } from '../../data/local/projects'
 import { layerColors, type DraftVertex, type LayerInput, type PlotInput } from '../../data/schemas/project'
 import { inverse, type PlanarPoint } from '../../engine/coordinates'
 import { measurePolygon } from '../../engine/polygons'
@@ -45,7 +45,9 @@ export function ProjectPlot() {
   const [tool, setTool] = useState<PlotInput['kind'] | 'pan'>('pan')
   const [snap, setSnap] = useState(true)
   const [labels, setLabels] = useState(true)
-  const [vertices, setVertices] = useState<DraftVertex[]>([])
+  const [draftShape, setDraftShape] = useState<{ grid: ProjectWorkspace['project']; vertices: DraftVertex[] } | null>(null)
+  const vertices = draftShape?.vertices ?? []
+  const staleDraft = !!draftShape && !sameProjectGrid(draftShape.grid, project)
   const [layerId, setLayerId] = useState('')
   const [pointId, setPointId] = useState('')
   const [plotId, setPlotId] = useState('')
@@ -81,8 +83,13 @@ export function ProjectPlot() {
   }
 
   function addVertex(vertex: DraftVertex) {
+    if (staleDraft) return
     const max = tool === 'point' ? 1 : tool === 'line' || tool === 'circle' ? 2 : 2000
-    setVertices((previous) => previous.length >= max ? (max < 3 ? [vertex] : previous) : [...previous, vertex])
+    setDraftShape((previous) => {
+      const vertices = previous?.vertices ?? []
+      return { grid: previous?.grid ?? project,
+        vertices: vertices.length >= max ? (max < 3 ? [vertex] : vertices) : [...vertices, vertex] }
+    })
   }
 
   function startPointer(event: PointerEvent<HTMLDivElement>) {
@@ -112,16 +119,16 @@ export function ProjectPlot() {
 
   function storeShape(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!defaultLayer || tool === 'pan') return
+    if (!defaultLayer || tool === 'pan' || !draftShape) return
     const label = readFormText(new FormData(event.currentTarget), 'label')
     void action.run(async () => {
-      const shape = await projects.savePlot(project.id, { kind: tool, vertices, label, layerId: defaultLayer.id }, project)
+      const shape = await projects.savePlot(project.id, { kind: tool, vertices, label, layerId: defaultLayer.id }, draftShape.grid)
       setPlotId(shape.id)
-      setVertices([])
+      setDraftShape(null)
     })
   }
 
-  const draft = vertices.flatMap((vertex) => {
+  const draft = (staleDraft ? [] : vertices).flatMap((vertex) => {
     const point = 'pointId' in vertex ? pointLookup.get(vertex.pointId) : vertex
     return point ? [point] : []
   })
@@ -259,20 +266,27 @@ export function ProjectPlot() {
     </div>
     {active && <form className="work-toolbar" onSubmit={storeShape}>
       <label className="work-field">Plot tool<select value={tool} onChange={(event) => {
-        setTool(event.target.value as typeof tool); setVertices([])
+        setTool(event.target.value as typeof tool); setDraftShape(null)
       }}><option value="pan">Pan</option>{tools.map((kind) => <option key={kind} value={kind}>{kind}</option>)}</select></label>
       {tool !== 'pan' && <>
         <label className="work-check"><input type="checkbox" checked={snap} onChange={(event) => setSnap(event.target.checked)} /> Snap to survey points</label>
         <label className="work-field">Add stored vertex<select value={pointId} onChange={(event) => setPointId(event.target.value)}>
           <option value="">Choose a point</option>{points.map((point) => <option key={point.id} value={point.id}>{point.number}</option>)}
         </select></label>
-        <button type="button" className="work-button" disabled={!pointLookup.has(pointId)} onClick={() => addVertex({ pointId })}>Add vertex</button>
+        <button type="button" className="work-button" disabled={staleDraft || !pointLookup.has(pointId)} onClick={() => addVertex({ pointId })}>Add vertex</button>
         <label className="work-field">Shape label<input name="label" maxLength={80} /></label>
         <label className="work-field">Draw on layer<select value={defaultLayer?.id ?? ''} onChange={(event) => setLayerId(event.target.value)}>
           {layers.map((layer) => <option key={layer.id} value={layer.id}>{layer.name}</option>)}
         </select></label>
         <span className="work-muted" role="status">{vertices.length} vertices</span>
-        <button type="button" className="work-button" disabled={!vertices.length} onClick={() => setVertices((previous) => previous.slice(0, -1))}>Remove last vertex</button>
+        <button type="button" className="work-button" disabled={!vertices.length} onClick={() => setDraftShape((previous) =>
+          previous && previous.vertices.length > 1 ? { ...previous, vertices: previous.vertices.slice(0, -1) } : null)}>Remove last vertex</button>
+        {staleDraft && <>
+          <p className="work-muted" role="status">The project grid changed while drawing. Discard this draft to use the current grid.</p>
+          <button type="button" className="work-button" onClick={() => {
+            setDraftShape(null); action.clearError()
+          }}>Discard draft vertices</button>
+        </>}
         <button className="work-button primary" disabled={!vertices.length || action.pending}>Save draft shape</button>
       </>}
     </form>}

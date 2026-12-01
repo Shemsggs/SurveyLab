@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 
 test('previews a valid point file, commits it, and reopens points and plots offline', async ({ page, context }) => {
@@ -18,7 +19,8 @@ test('previews a valid point file, commits it, and reopens points and plots offl
   await expect(page.getByText('2 points imported.')).toBeVisible()
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Download project backup' }).click()
-  expect((await download).suggestedFilename()).toBe('Offline field notes.surveylab')
+  const backup = await download
+  expect(backup.suggestedFilename()).toBe('Offline field notes.surveylab')
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
 
   await context.setOffline(true)
@@ -28,4 +30,12 @@ test('previews a valid point file, commits it, and reopens points and plots offl
   await expect(page.getByRole('cell', { name: '500000.005' })).toBeVisible()
   await page.getByRole('link', { name: 'Plot', exact: true }).click()
   await expect(page.getByRole('img', { name: /plan view of 2/i })).toBeVisible()
+  const sourceUrl = page.url()
+  await page.goto('/projects')
+  await page.getByLabel('Restore backup').setInputFiles({
+    name: backup.suggestedFilename(), mimeType: 'application/octet-stream', buffer: await readFile(await backup.path()),
+  })
+  await expect(page.getByRole('heading', { name: 'Offline field notes' })).toBeVisible()
+  await expect(page.getByRole('cell', { name: '500000.005' })).toBeVisible()
+  expect(page.url().replace(/\/points$/, '')).not.toBe(sourceUrl.replace(/\/plot$/, ''))
 })
