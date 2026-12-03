@@ -21,6 +21,7 @@ The [cloud authorization test](../tests/integration/cloud-rls.test.ts) runs the 
 
 ## Deferred verification follow-up
 
+- The release workflow runs the Chromium suite with the 10,000-point browser benchmark, the 100,000-point data benchmark, and a Firefox smoke suite for guest navigation, point editing, offline files, and deployment headers. Set `PLAYWRIGHT_BROWSER=firefox` or `PLAYWRIGHT_BROWSER=webkit` for local checks with the corresponding Playwright browser installed. The Pixel 7 installability check uses Chromium’s DevTools protocol.
 - Exercise the account sign-in, explicit local point copy, revision refresh, and conflict resolution with two clients connected to a hosted Supabase project. Local PostgreSQL and outbox coverage is recorded in [Progress](PROGRESS.md).
 - Review the GitHub Actions production archive before hosted deployment and run the phone acceptance test below on physical devices.
 

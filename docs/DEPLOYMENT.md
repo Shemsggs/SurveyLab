@@ -12,11 +12,15 @@ pnpm preview
 
 Visit the preview URL while online and confirm **Ready to reopen offline** in Settings. Use the browser’s install command where available. A new release waits for the current app tabs to close before activating. Save project backups through **Files** for recovery across devices or browsers.
 
+Vite preview applies the path rules in the built `_headers` file. The Playwright release check verifies the security headers, direct project URLs, and cache policy for the worker and hashed assets.
+
 ## Static hosting
 
 The production build is in `dist/`. It expects the root of an HTTPS origin with a single-page application fallback to `index.html`. On Cloudflare Pages, use `pnpm build` and output directory `dist`. The repository provides `public/_headers` for Pages to apply to static responses. Cloud sync is disabled with the default configuration. [Cloudflare build configuration](https://developers.cloudflare.com/pages/configuration/build-configuration/) · [SPA serving](https://developers.cloudflare.com/pages/configuration/serving-pages/) · [Static response headers](https://developers.cloudflare.com/pages/configuration/headers/)
 
 Publish the complete `dist/` from one build. The service worker verifies the bytes of every cached asset and the content types of HTML, JavaScript, CSS and the manifest. Serve the emitted files without rewriting their contents. A missing, substituted or incorrectly typed resource prevents the new worker from replacing the existing offline cache.
+
+On the staging HTTPS origin, keep the previous tested artifact and record both commit SHAs. Open a saved project directly, confirm the deployment headers, and save a synthetic point. Deploy the candidate to the same origin while two tabs are open. Close both tabs, then reopen the project offline and verify the point. Redeploy the previous artifact to the same staging origin and repeat the offline check. Cloudflare Pages dashboard rollback applies to production deployments. [Cloudflare preview deployments](https://developers.cloudflare.com/pages/configuration/preview-deployments/) · [Cloudflare Pages rollbacks](https://developers.cloudflare.com/pages/configuration/rollbacks/)
 
 ## Optional shared points
 

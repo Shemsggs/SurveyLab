@@ -24,7 +24,7 @@ function installUpdate(page: Page) {
   })
 }
 
-test('rejects missing and mismatched assets, then activates a complete update without losing offline data', async ({ page, context }) => {
+test('rejects incomplete releases and preserves offline data through an update and rollback', async ({ page, context }) => {
   const worker = await readFile('dist/sw.js', 'utf8')
   const shell = await readFile('dist/index.html', 'utf8')
   const version = /const version = prefix \+ '([^']+)'/.exec(worker)![1]!
@@ -63,6 +63,25 @@ test('rejects missing and mismatched assets, then activates a complete update wi
     await other.goto(project)
     await expect(other.getByText('4 of 4 points')).toBeVisible()
     const initialCache = 'surveylab-shell-' + version + '-initial'
+    const newCache = 'surveylab-shell-' + version + '-complete'
+
+    async function reopenAfterRelease(tabs: [Page, ...Page[]], previous: string, next: string) {
+      const [candidate, state] = await Promise.all([
+        context.waitForEvent('serviceworker', (worker) => worker.url() === origin + '/sw.js'),
+        installUpdate(tabs[0]),
+      ])
+      expect(state).toBe('installed')
+      expect(await readCacheKeys(tabs[0])).toEqual(expect.arrayContaining([previous, next]))
+      await Promise.all(tabs.map((tab) => tab.close()))
+      // A new project tab can pick up the old worker before the candidate activates.
+      await expect.poll(() => candidate.evaluate(() => caches.keys())).toEqual([next])
+      await context.setOffline(true)
+      const reopened = await context.newPage()
+      await reopened.goto(project)
+      await expect(reopened.getByText('4 of 4 points')).toBeVisible()
+      await context.setOffline(false)
+      return reopened
+    }
 
     for (const incomplete of ['missing', 'fallback', 'mixed', 'wrong-type']) {
       release = incomplete
@@ -71,17 +90,9 @@ test('rejects missing and mismatched assets, then activates a complete update wi
     }
 
     release = 'complete'
-    expect(await installUpdate(page)).toBe('installed')
-    const newCache = 'surveylab-shell-' + version + '-complete'
-    expect(await readCacheKeys(page)).toContain(initialCache)
-    await page.close()
-    await other.close()
-    const reopened = await context.newPage()
-    await reopened.goto(project)
-    await expect.poll(() => readCacheKeys(reopened)).toEqual([newCache])
-    await context.setOffline(true)
-    await reopened.reload()
-    await expect(reopened.getByText('4 of 4 points')).toBeVisible()
+    const reopened = await reopenAfterRelease([page, other], initialCache, newCache)
+    release = 'initial'
+    await reopenAfterRelease([reopened], newCache, initialCache)
   } finally {
     await context.setOffline(false)
     server.closeAllConnections()

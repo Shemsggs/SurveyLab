@@ -18,6 +18,9 @@ export function ProjectTraverse() {
   const saved = useLiveQuery(() => database.traverse_runs.where('[projectId+createdAt]')
     .between([project.id, Dexie.minKey], [project.id, Dexie.maxKey], true, true).reverse().toArray().catch(() => null), [project.id])
   const run = saved?.find((item) => item.id === selected) ?? saved?.[0]
+  const [tolerance, setTolerance] = useState('')
+  const declared = Number(tolerance)
+  const toleranceActive = tolerance.trim() !== '' && Number.isFinite(declared) && declared > 0
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -83,8 +86,15 @@ export function ProjectTraverse() {
           {run.output.closure ? <>
             <p>Misclosure {display(run.output.closure.distance)} {run.grid.unit} · ΔE {display(run.output.closure.deltaEasting)} · ΔN {display(run.output.closure.deltaNorthing)}</p>
             <p>{run.output.closure.precisionRatio === null ? 'Zero computed coordinate misclosure' : 'Relative precision 1:' + display(run.output.closure.precisionRatio)}</p>
+            <label className="work-field">Allowed misclosure in {run.grid.unit}
+              <input value={tolerance} onChange={(event) => setTolerance(event.target.value)} inputMode="decimal" placeholder="Optional" />
+            </label>
+            {toleranceActive && (run.output.closure.distance > declared
+              ? <p className="work-error" role="alert">Misclosure {display(run.output.closure.distance)} {run.grid.unit} exceeds the allowed {display(declared)} {run.grid.unit}. Recheck the observations before relying on adjusted coordinates.</p>
+              : <p className="work-muted" role="status">Misclosure is within the allowed {display(declared)} {run.grid.unit}.</p>)}
           </> : <p>Open traverse without independent endpoint control. Closure is unverified.</p>}
           {run.output.angular && <p>Angular misclosure {display(run.output.angular.misclosure)}° · Equal-weight correction {display(run.output.angular.correctionPerAngle)}° per angle</p>}
+          {run.output.adjusted && <p className="work-muted">Adjustment distributes the coordinate misclosure across the legs: the Adjusted E and N columns show corrected endpoints, while the raw columns and Original observations preserve the measured distances, azimuths and angles.</p>}
         </div>
         <div className="table-scroll" role="region" aria-label="Traverse results table" tabIndex={0}>
           <table>

@@ -19,8 +19,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useOutletContext } from 'react-router'
 import type { ProjectWorkspace } from '../../data/local/projects'
 import { horizontalCrs, transformHorizontal } from '../../engine/crs'
-import { parseGeoJson } from '../../services/import/geojson'
-import { limitFile, readZip, safeXml } from '../../services/import/safe-files'
+import { overlayFeatures } from '../../services/import/overlays'
 import { download } from '../../services/export/project'
 
 function zoomSymbol(symbol: string) {
@@ -28,28 +27,6 @@ function zoomSymbol(symbol: string) {
   label.setAttribute('aria-hidden', 'true')
   label.textContent = symbol
   return label
-}
-
-async function overlayFeatures(file: File) {
-  limitFile(file)
-  const format = file.name.split('.').at(-1)?.toLowerCase()
-  const options = { dataProjection: 'EPSG:4326', featureProjection: 'EPSG:3857' }
-  if (format === 'geojson' || format === 'json') {
-    return new GeoJSON().readFeatures(parseGeoJson(await file.text()), options)
-  }
-  if (format === 'gpx') {
-    return new GPX().readFeatures(safeXml(new Uint8Array(await file.arrayBuffer())), options)
-  }
-  if (format === 'kml' || format === 'kmz') {
-    let bytes = new Uint8Array(await file.arrayBuffer())
-    if (format === 'kmz') {
-      const documents = [...readZip(bytes)].filter(([name]) => name.toLowerCase().endsWith('.kml'))
-      if (documents.length !== 1) throw new Error('Choose a KMZ archive with exactly one KML file.')
-      bytes = new Uint8Array(documents[0]![1])
-    }
-    return new KML({ extractStyles: false, showPointNames: false }).readFeatures(safeXml(bytes), options)
-  }
-  throw new Error('Choose a GeoJSON, KML, KMZ, or GPX overlay.')
 }
 
 export function ProjectMap() {
@@ -63,6 +40,7 @@ function MapView({ code, points }: { code?: string; points: ProjectWorkspace['po
   const target = useRef<HTMLDivElement>(null)
   const map = useRef<OlMap | null>(null)
   const source = useRef<VectorSource | null>(null)
+  const geographicOverlay = useRef<Feature[]>([])
   const projectSource = useRef<VectorSource | null>(null)
   const display = useMemo(() => {
     if (!code) return { features: [], error: '' }
@@ -127,20 +105,25 @@ function MapView({ code, points }: { code?: string; points: ProjectWorkspace['po
     setError('')
     try {
       const features = await overlayFeatures(file)
-      const geometries = features.filter((feature) => {
-        const extent = feature.getGeometry()?.getExtent()
-        return extent?.every(Number.isFinite)
-      })
-      if (!geometries.length || geometries.length !== features.length || geometries.length > 25_000) {
+      if (!features.length || features.length > 25_000) {
         throw new Error('The file must contain 1 to 25,000 supported geographic features.')
       }
+      const projected = features.map((feature) => {
+        const copy = feature.clone()
+        const geometry = copy.getGeometry()?.transform('EPSG:4326', 'EPSG:3857')
+        if (!geometry?.getExtent().every(Number.isFinite)) {
+          throw new Error('The overlay contains an unsupported or empty geometry.')
+        }
+        return copy
+      })
       const vector = source.current
       if (!vector) return
       vector.clear()
-      vector.addFeatures(geometries)
+      vector.addFeatures(projected)
+      geographicOverlay.current = features
       const extent = vector.getExtent()
       if (extent) map.current?.getView().fit(extent, { padding: [32, 32, 32, 32], maxZoom: 17 })
-      setStatus(file.name + ' · ' + geometries.length + ' features')
+      setStatus(file.name + ' · ' + features.length + ' features')
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'The overlay could not be read.')
     } finally {
@@ -151,7 +134,7 @@ function MapView({ code, points }: { code?: string; points: ProjectWorkspace['po
   function exportOverlay() {
     setError('')
     try {
-      const features = source.current?.getFeatures() ?? []
+      const features = geographicOverlay.current
       if (!features.length) throw new Error('Preview an overlay before exporting it.')
       const copies = features.flatMap((feature) => {
         const geometry = feature.getGeometry()
@@ -159,16 +142,24 @@ function MapView({ code, points }: { code?: string; points: ProjectWorkspace['po
         const name: unknown = feature.get('name')
         return [new Feature({ geometry: geometry.clone(), ...(typeof name === 'string' && { name }) })]
       })
-      const options = { dataProjection: 'EPSG:4326', featureProjection: 'EPSG:3857' }
       if (format === 'geojson') {
-        download(new Blob([new GeoJSON().writeFeatures(copies, options)], { type: 'application/geo+json' }), 'overlay.geojson')
+        download(new Blob([new GeoJSON().writeFeatures(copies)], { type: 'application/geo+json' }), 'overlay.geojson')
       } else if (format === 'gpx') {
         if (copies.some((feature) => !['Point', 'LineString', 'MultiLineString'].includes(feature.getGeometry()!.getType()))) {
           throw new Error('GPX export supports waypoints and lines. Use KML or GeoJSON for other geometry.')
         }
-        download(new Blob([new GPX().writeFeatures(copies, options)], { type: 'application/gpx+xml' }), 'overlay.gpx')
+        for (const copy of copies) {
+          copy.getGeometry()!.applyTransform((coordinates, _output, dimension, stride = dimension ?? 2) => {
+            // GPX 1.1 uses −180 for the antimeridian.
+            for (let index = 0; index < coordinates.length; index += stride) {
+              if (coordinates[index] === 180) coordinates[index] = -180
+            }
+            return coordinates
+          })
+        }
+        download(new Blob([new GPX().writeFeatures(copies)], { type: 'application/gpx+xml' }), 'overlay.gpx')
       } else {
-        const kml = new KML({ writeStyles: false }).writeFeatures(copies, options)
+        const kml = new KML({ writeStyles: false }).writeFeatures(copies)
         if (format === 'kmz') download(new Blob([new Uint8Array(zipSync({ 'doc.kml': strToU8(kml) }))], { type: 'application/zip' }), 'overlay.kmz')
         else download(new Blob([kml], { type: 'application/vnd.google-earth.kml+xml' }), 'overlay.kml')
       }
@@ -195,7 +186,7 @@ function MapView({ code, points }: { code?: string; points: ProjectWorkspace['po
           if (file) void load(file)
         }} /></label>
       <button className="work-button" disabled={!status || pending} onClick={() => {
-        source.current?.clear(); setStatus(''); setError('')
+        source.current?.clear(); geographicOverlay.current = []; setStatus(''); setError('')
       }}>Clear overlay</button>
       {status && <>
         <label className="work-field">Overlay export format<select value={format} onChange={(event) => setFormat(event.target.value)}>

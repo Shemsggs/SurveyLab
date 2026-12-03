@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
+import { strToU8, zipSync } from 'fflate'
 
 test('opens a sample on mobile and checks draft lots, subdivision and terrain', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
@@ -99,4 +101,62 @@ test('previews and exports a local WGS 84 overlay without enabling map tiles', a
   await page.getByRole('button', { name: 'Download overlay' }).click()
   expect((await download).suggestedFilename()).toBe('overlay.kmz')
   expect(tileRequests).toEqual([])
+})
+
+test('validates XML overlay coordinates before preview and export', async ({ page }) => {
+  await page.goto('/projects')
+  await page.getByRole('button', { name: 'Create sample project' }).click()
+  await page.getByRole('link', { name: 'Map', exact: true }).click()
+  const file = page.getByLabel('Local overlay file')
+  const download = page.getByRole('button', { name: 'Download overlay' })
+  const kml = (geometry: string) => `<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2"><Placemark>${geometry}</Placemark></kml>`
+  const point = (coordinates: string) => `<Point><coordinates>${coordinates}</coordinates></Point>`
+  const gpx = (geometry: string) => `<gpx version="1.1" creator="SurveyLab test" xmlns="http://www.topografix.com/GPX/1/1">${geometry}</gpx>`
+  const upload = (name: string, content: string | Uint8Array) => file.setInputFiles({
+    name, mimeType: 'application/octet-stream', buffer: Buffer.from(typeof content === 'string' ? strToU8(content) : content),
+  })
+
+  await upload('outside.kml', kml(point('181,14.6')))
+  await expect(page.getByRole('alert')).toContainText('KML longitude')
+  await expect(download).toHaveCount(0)
+
+  await upload('boundary.kml', kml(point('180,-90,8')))
+  await expect(page.getByRole('status')).toContainText('boundary.kml · 1 features')
+  for (const [name, content, message] of [
+    ['nested.kml', kml(`<MultiGeometry>${point('121,14.6')}<LineString><coordinates>121,14.6 120,91</coordinates></LineString></MultiGeometry>`), 'KML latitude'],
+    ['malformed.kml', kml(`<MultiGeometry>${point('121,14.6')}${point('west,14.6')}</MultiGeometry>`), 'KML coordinates'],
+    ['broken.kml', kml(point('121,14.6')).replace('</kml>', '<broken></kml>'), 'XML is malformed'],
+    ['outside.kmz', zipSync({ 'doc.kml': strToU8(kml(point('-181,0'))) }), 'KML longitude'],
+    ['track.kml', kml('<gx:Track><when>2026-12-01T00:00:00Z</when><gx:coord>121 -91 0</gx:coord></gx:Track>'), 'KML latitude'],
+    ['waypoint.gpx', gpx('<wpt lat="14.6" lon="180"/>'), 'GPX longitude'],
+    ['route.gpx', gpx('<rte><rtept lat="14.6" lon="121"/><rtept lat="91" lon="121"/></rte>'), 'GPX latitude'],
+    ['track.gpx', gpx('<trk><trkseg><trkpt lat="14.6" lon="121"/><trkpt lat="14.6"/></trkseg></trk>'), 'GPX longitude'],
+    ['partial.gpx', gpx('<wpt lat="14.6north" lon="121"/>'), 'GPX latitude'],
+  ] as const) {
+    await upload(name, content)
+    await expect(page.getByRole('alert')).toContainText(message)
+    await expect(page.getByRole('status')).toContainText('boundary.kml · 1 features')
+  }
+
+  const geojsonDownload = page.waitForEvent('download')
+  await download.click()
+  const exported = JSON.parse(await readFile(await (await geojsonDownload).path(), 'utf8'))
+  expect(exported.features.map((feature: { geometry: unknown }) => feature.geometry)).toEqual([
+    { type: 'Point', coordinates: [180, -90, 8] },
+  ])
+
+  await page.getByLabel('Overlay export format').selectOption('gpx')
+  const gpxDownload = page.waitForEvent('download')
+  await download.click()
+  const gpxPath = await (await gpxDownload).path()
+  expect(await readFile(gpxPath, 'utf8')).toContain('lon="-180"')
+  await upload('boundary.gpx', await readFile(gpxPath))
+  await expect(page.getByRole('status')).toContainText('boundary.gpx · 1 features')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+
+  const polygon = '<Polygon><outerBoundaryIs><LinearRing><coordinates>120,14 121,14 121,15 120,14</coordinates></LinearRing></outerBoundaryIs></Polygon>'
+  await upload('boundary.kmz', zipSync({ 'doc.kml': strToU8(kml(polygon)) }))
+  await expect(page.getByRole('status')).toContainText('boundary.kmz · 1 features')
+  await page.getByRole('button', { name: 'Clear overlay' }).click()
+  await expect(download).toHaveCount(0)
 })
