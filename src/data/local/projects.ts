@@ -59,6 +59,13 @@ export function pointInput(point: PointRecord): PointInput {
   }
 }
 
+function isGroupOnlyEdit(input: PointInput, current: PointRecord) {
+  const saved = pointInput(current)
+  return input.number === saved.number && input.easting === saved.easting && input.northing === saved.northing &&
+    input.elevation === saved.elevation && input.description === saved.description && input.fix === saved.fix &&
+    input.accuracy === saved.accuracy
+}
+
 export function resolveVertices(vertices: readonly DraftVertex[], points: ReadonlyMap<string, PlanarPoint>): PlanarPoint[] {
   return vertices.map((vertex) => {
     const point = 'pointId' in vertex ? points.get(vertex.pointId) : vertex
@@ -264,8 +271,6 @@ export class ProjectRepository {
       const changedIds = new Set<string>()
       const updated: PointRecord[] = []
       for (const { expected, input, original, source, point, sourcePosition } of records) {
-        validateProjectedPosition(grid, point)
-        if (sourcePosition) validateSourcePosition(grid, point, sourcePosition)
         const current = expected ? byId.get(expected.id) : undefined
         if (expected && current?.revision !== expected.revision) {
           throw new Error('A point changed in another tab. Reopen it before editing.')
@@ -275,17 +280,25 @@ export class ProjectRepository {
         }
         if (current && changedIds.has(current.id)) throw new Error('A point appears twice in this edit.')
         seen.add(point.number)
-        const added: PointRecord = {
-          ...point, id: current?.id ?? uuid(), projectId, revision: uuid(), observedAt: timestamp, source: source ?? 'manual',
+        const groupOnly = current && source === undefined && original === undefined && !sourcePosition && !importId &&
+          isGroupOnlyEdit(input, current)
+        const added: PointRecord = groupOnly
+          ? { ...current, group: point.group, revision: uuid() }
+          : { ...point, id: current?.id ?? uuid(), projectId, revision: uuid(), observedAt: timestamp, source: source ?? 'manual' }
+        if (!groupOnly) {
+          validateProjectedPosition(grid, point)
+          if (sourcePosition) validateSourcePosition(grid, point, sourcePosition)
+          observations.push({ id: uuid(), pointId: added.id, projectId, input, original, observedAt: timestamp, source: added.source, importId, sourcePosition })
         }
         updated.push(added)
         changedIds.add(added.id)
         changes.push({ entity: 'point', before: current ?? null, after: added })
-        observations.push({ id: uuid(), pointId: added.id, projectId, input, original, observedAt: timestamp, source: added.source, importId, sourcePosition })
       }
       await this.db.survey_points.bulkPut(updated)
-      await this.checkLinkedPlots(project, changedIds)
-      await this.db.point_observations.bulkAdd(observations)
+      if (observations.length) {
+        await this.checkLinkedPlots(project, changedIds)
+        await this.db.point_observations.bulkAdd(observations)
+      }
       if (importId && importSource) await this.db.point_imports.add({ ...importSource, id: importId, projectId, createdAt: timestamp })
       await this.record(project, changes)
       return updated

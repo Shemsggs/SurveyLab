@@ -2,6 +2,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { configDefaults, defineConfig } from 'vitest/config'
 import { offlineShell } from './scripts/offline.ts'
+import { previewHeaders } from './scripts/preview-headers.ts'
 import { loadEnv } from 'vite'
 
 export default defineConfig(({ mode }) => {
@@ -14,7 +15,7 @@ export default defineConfig(({ mode }) => {
     throw new Error('Cloud sync requires a Supabase URL and publishable key.')
   }
   return {
-    plugins: [react(), tailwindcss(), offlineShell()],
+    plugins: [react(), tailwindcss(), offlineShell(), previewHeaders()],
     worker: { format: 'es' },
     test: {
       exclude: [...configDefaults.exclude, 'tests/e2e/**'],

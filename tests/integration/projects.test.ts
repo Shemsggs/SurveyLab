@@ -1,8 +1,8 @@
 import 'fake-indexeddb/auto'
 import { Dexie } from 'dexie'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { SurveyLabDatabase } from '../../src/data/local/database'
-import { ProjectRepository } from '../../src/data/local/projects'
+import { SurveyLabDatabase, type PointRecord } from '../../src/data/local/database'
+import { pointInput, ProjectRepository } from '../../src/data/local/projects'
 import type { PointInput } from '../../src/data/schemas/project'
 
 const fields = (number: string, easting = '500000.0300', northing = '1500000'): PointInput =>
@@ -44,6 +44,32 @@ describe('local projects', () => {
     await expect(repo.update(project, { ...input, unit: 'ft' })).rejects.toThrow(/fixed/)
     const observations = await db.point_observations.where('projectId').equals(project.id).toArray()
     expect(observations.map((observation) => observation.input.easting).sort()).toEqual(['500000.0300', '500003.0100'])
+  })
+
+  it('retains imported observations while grouping points and rejects a stale batch atomically', async () => {
+    const project = await repo.create(input)
+    const [first, second] = await repo.savePoints(project.id, [
+      { input: fields('A'), source: 'import', original: 'A,500000.0300,1500000' },
+      { input: { ...fields('B', '500003'), group: 'Control' }, source: 'import', original: 'B,500003,1500000' },
+    ])
+    const readObservations = () => db.point_observations.where('projectId').equals(project.id).toArray()
+    const raw = await readObservations()
+    const group = (points: PointRecord[], name: string) => repo.savePoints(project.id,
+      points.map((point) => ({ expected: point, input: { ...pointInput(point), group: name } })), project)
+    const [groupedFirst, groupedSecond] = await group([first!, second!], '  Control  ')
+    const withAnyRevision = (point: PointRecord) => ({ ...point, revision: expect.any(String) })
+    expect(groupedFirst).toEqual({ ...withAnyRevision(first!), group: 'Control' })
+    expect(groupedSecond).toEqual(withAnyRevision(second!))
+    expect(groupedFirst?.revision).not.toBe(first?.revision)
+    expect(await readObservations()).toEqual(raw)
+
+    await expect(group([groupedSecond!, first!], 'Stale')).rejects.toThrow(/changed/)
+    expect((await repo.workspace(project.id))?.points).toEqual([groupedFirst, groupedSecond])
+    await repo.moveHistory(project.id, 'undo')
+    expect((await repo.workspace(project.id))?.points).toEqual([first!, second!].map(withAnyRevision))
+    await repo.moveHistory(project.id, 'redo')
+    expect((await repo.workspace(project.id))?.points).toEqual([groupedFirst!, groupedSecond!].map(withAnyRevision))
+    expect(await readObservations()).toEqual(raw)
   })
 
   it('rejects duplicate or foreign coordinates atomically and duplicates linked shapes with fresh IDs', async () => {

@@ -1,5 +1,21 @@
 # Progress
 
+## Point grouping and observation provenance · 2026-12-03
+
+- Resolved audit finding 8 for group-only edits. Both **Set group** and the point editor retain the stored source, observation timestamp, and coordinates. The edit adds an Undo/Redo entry, and the original observation set stays intact. Integration tests verify that a stale revision rejects the entire batch. Browser tests verify reload after Redo and rejection of a stale point editor in a second tab. [Repository tests](../tests/integration/projects.test.ts) · [Browser regression](../tests/e2e/projects.spec.ts)
+- Lint, typecheck, and production build passed. Vitest passed all 77 tests with the 100,000-point benchmark. Chrome passed all 21 Playwright tests. Edge passed 20 tests in the full run, and its offline-update test passed on an isolated retry after a cache activation timeout. Both full browser runs included the 10,000-point benchmark against the local production preview with the deployment CSP. The two ExcelJS chunk-size warnings remain.
+
+## Geographic overlay validation · 2026-12-03
+
+- Resolved the coordinate validation in audit finding 6. The Map tab checks KML, KMZ, and GPX coordinates before projection and keeps the previous preview when an upload is rejected. Exports use the validated geographic coordinates. GPX export writes the antimeridian as −180°. Browser coverage includes invalid coordinates in nested KML and GPX geometry, malformed XML, a valid KMZ polygon, and exact boundary coordinates through export. Overlay previews remain scoped to the Map tab. [File formats](FILE_FORMATS.md) · [Browser regression](../tests/e2e/advanced.spec.ts)
+- Lint, typecheck, and production build passed. Vitest passed all 76 tests including the 100,000-point import benchmark. Playwright passed 20 tests each in Edge and Chrome against the local production preview with the deployment CSP and the 10,000-point browser benchmark. The two ExcelJS chunk-size warnings remain.
+
+## Local progress recheck · 2026-12-03
+
+- The current working tree adds an optional traverse misclosure warning. Edge and Chrome verified that a 90 m misclosure exceeds a 1 m tolerance, falls within a 100 m tolerance, and still shows relative precision after the tolerance is cleared. The tolerance is held in the results view. This covers the warning portion of audit finding 7. [Browser test](../tests/e2e/traverse-tolerance.spec.ts) · [Audit findings](AUDIT.md#ranked-findings)
+- Lint, typecheck and production build passed. Vitest passed all 76 tests with two workers, including the 100,000-point import benchmark. The initial concurrent run timed out during embedded PostgreSQL setup. Playwright passed all 19 tests in Edge and all 19 in Chrome with the deployment CSP on a local production preview, including the 10,000-point browser benchmark. The two ExcelJS chunk-size warnings remain.
+- The working tree pins GitHub Actions to commit SHAs. Those workflow edits await a hosted CI run. Hosted deployment and rollback, physical-device installation, manual accessibility testing, professional survey review, and optional two-account Supabase acceptance remain open. [CI workflow](../.github/workflows/checks.yml) · [Release gates](AUDIT.md#prioritized-remediation-and-deployment-gates)
+
 ## Stabilization findings 1–4 · 2026-12-01
 
 - Plot and traverse drafts now retain the CRS and unit from the start of entry. Saves reject a changed project grid transactionally. Two-tab browser tests cover metre-to-foot changes, a same-unit switch to PRS92, and restarting the draft successfully. [Grid and save changes](AUDIT.md#remediation-of-findings-14--2026-12-01)
